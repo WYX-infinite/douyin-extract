@@ -1,0 +1,37 @@
+# Secrets & local runtime state (NEVER commit)
+cookies.txt
+.env
+.env.*
+!.env.example
+config.yaml
+.claude/
+.playwright-mcp/
+
+# Working & temporary files
+tmp/
+failed_urls.txt
+*.mp4
+*.m4a
+*.mp3
+*.wav
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

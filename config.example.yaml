@@ -1,0 +1,39 @@
+# Copy this file to config.yaml and customize for your machine.
+# config.yaml is gitignored so your local paths stay private.
+
+paths:
+  # Path to your Obsidian vault root (leave empty to disable Obsidian export by default)
+  obsidian_vault: ""
+  clippings_dir: "Clippings"
+  clippings_archive_dir: "Clippings/_archive"
+  raw_douyin_dir: "raw/douyin"
+  wiki_index_file: "wiki/INDEX.md"
+  log_file: "log.md"
+  # Local working cache & cookie file (relative paths resolve against project root)
+  work_dir: "tmp"
+  cookies_file: "cookies.txt"
+  # Optional explicit Chromium executable path; leave empty to auto-detect Playwright Chromium
+  chromium_executable: ""
+
+transcription:
+  # Default transcription engine: "siliconflow" (online API) or "whisper" (local fallback)
+  default_engine: "siliconflow"
+  chunk_seconds: 30
+  max_retries: 3
+  retry_backoff_seconds: [3, 6, 12]
+  siliconflow_api_url: "https://api.siliconflow.cn/v1/audio/transcriptions"
+  siliconflow_model: "FunAudioLLM/SenseVoiceSmall"
+  whisper_model: "medium"
+  whisper_download_root: ""
+
+obsidian:
+  # Automatically append to wiki/INDEX.md ("待整理") and log.md after exporting clipping
+  sync_index_and_log: true
+  # Skip videos that already exist in raw/douyin/<video_id> or Clippings/
+  skip_existing: true
+
+extractor:
+  page_timeout_ms: 60000
+  render_wait_ms: 8000
+  # Default probe URL used only by `cookie check --probe` or `cookie refresh` when no URL is given
+  cookie_refresh_url: "https://www.douyin.com/"

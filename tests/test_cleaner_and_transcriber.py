@@ -1,0 +1,96 @@
+"""Unit tests for SenseVoice cleanup, safe filenames, and resumable chunk retry ordering."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from douyin_cli.cleaner import clean_sensevoice_text, sanitize_filename
+from douyin_cli.config import AppConfig
+from douyin_cli.extractor import VideoMetadata
+from douyin_cli.transcriber import transcribe_with_siliconflow
+
+
+class CleanerAndTranscriberTest(unittest.TestCase):
+    def test_clean_sensevoice_tags_and_punct(self) -> None:
+        raw = "<|zh|><|NEUTRAL|><|Speech|>你好世界！  <|Laughter|> 。 第二句？..."
+        lines = clean_sensevoice_text(raw)
+        self.assertEqual(lines, ["你好世界！", "第二句？"])
+
+    def test_sanitize_filename_removes_hashtags_and_illegal_chars(self) -> None:
+        name = sanitize_filename('如何做好:后端/面试? #程序员 #求职', fallback_id="123456")
+        self.assertEqual(name, "如何做好后端面试")
+
+    def test_resumable_transcriber_retries_failed_chunk_and_preserves_order(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            wav_path = tmp_path / "audio.wav"
+            wav_path.write_bytes(b"RIFF" + b"\x00" * 1024)
+            work_dir = tmp_path / "work"
+            work_dir.mkdir()
+
+            meta = VideoMetadata(
+                video_id="7660875303849583035",
+                original_url="https://www.douyin.com/video/7660875303849583035",
+                resolved_url="https://www.douyin.com/video/7660875303849583035",
+                canonical_url="https://www.douyin.com/video/7660875303849583035",
+                title="测试视频",
+                author="测试作者",
+            )
+            cfg = AppConfig(project_root=tmp_path)
+
+            def fake_split(_wav: Path, _start: float, _dur: float, out: Path) -> bool:
+                out.write_bytes(b"0" * 600)
+                return True
+
+            # Run 1: chunk 1 fails, chunks 0 and 2 succeed
+            run1_calls: list[str] = []
+
+            def chunk_fn_run1(chunk_path: Path):
+                run1_calls.append(chunk_path.name)
+                if chunk_path.name == "chunk_1.wav":
+                    return False, "", []
+                idx = chunk_path.stem.split("_")[1]
+                return True, f"第{idx}段内容。", [f"第{idx}段内容。"]
+
+            res1 = transcribe_with_siliconflow(
+                wav_path=wav_path,
+                metadata=meta,
+                work_dir=work_dir,
+                config=cfg,
+                chunk_sec=30,
+                chunk_fn=chunk_fn_run1,
+                duration_override=85.0,  # 3 chunks: 0, 1, 2
+                split_fn=fake_split,
+            )
+            self.assertEqual(res1.total_chunks, 3)
+            self.assertEqual(res1.successful_chunks, 2)
+            self.assertEqual(res1.failed_chunks, 1)
+            self.assertTrue((work_dir / "progress.json").exists())
+
+            # Run 2: ONLY chunk 1 should be retried, and final lines must be strictly [0, 1, 2]
+            run2_calls: list[str] = []
+
+            def chunk_fn_run2(chunk_path: Path):
+                run2_calls.append(chunk_path.name)
+                return True, "第1段补全。", ["第1段补全。"]
+
+            res2 = transcribe_with_siliconflow(
+                wav_path=wav_path,
+                metadata=meta,
+                work_dir=work_dir,
+                config=cfg,
+                chunk_sec=30,
+                chunk_fn=chunk_fn_run2,
+                duration_override=85.0,
+                split_fn=fake_split,
+            )
+            self.assertEqual(run2_calls, ["chunk_1.wav"])
+            self.assertEqual(res2.failed_chunks, 0)
+            self.assertEqual(res2.successful_chunks, 3)
+            self.assertEqual(res2.transcript, ["第0段内容。", "第1段补全。", "第2段内容。"])
+            self.assertFalse((work_dir / "progress.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

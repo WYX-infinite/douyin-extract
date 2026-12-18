@@ -1,0 +1,14 @@
+{
+  "name": "douyin-extract",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Playwright extractor helper for douyin-extract CLI",
+  "scripts": {
+    "extract": "node node_extractor/extract.js",
+    "refresh-cookies": "node node_extractor/refresh_cookies.js",
+    "check": "node --check node_extractor/common.js && node --check node_extractor/extract.js && node --check node_extractor/refresh_cookies.js"
+  },
+  "dependencies": {
+    "playwright": "^1.61.1"
+  }
+}
