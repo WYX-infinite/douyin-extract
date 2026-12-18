@@ -31,8 +31,23 @@ def get_ffmpeg() -> str:
     raise RuntimeError("找不到 ffmpeg，请安装 `pip install imageio-ffmpeg` 或配置系统 ffmpeg。")
 
 
-def download_video(urls: Iterable[str], output_path: Path, timeout: int = 120) -> str:
-    """Try candidate CDN URLs in order until one downloads a valid non-HTML video file."""
+def has_audio_stream(media_path: Path, ffmpeg: str) -> bool:
+    """Return True if ffmpeg container header probe detects at least one audio stream."""
+    # Running `ffmpeg -i <file>` without outputs prints stream metadata immediately without decoding.
+    cmd = [ffmpeg, "-hide_banner", "-i", str(media_path)]
+    res = subprocess.run(cmd, capture_output=True, timeout=15, check=False)
+    stderr = res.stderr.decode(errors="replace")
+    return bool(re.search(r"Stream #\d+:\d+.*Audio:", stderr))
+
+
+def download_video(
+    urls: Iterable[str],
+    output_path: Path,
+    timeout: int = 120,
+    require_audio: bool = True,
+    ffmpeg: str | None = None,
+) -> str:
+    """Try candidate CDN URLs in order until one downloads a valid media file (with audio if required)."""
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -41,10 +56,11 @@ def download_video(urls: Iterable[str], output_path: Path, timeout: int = 120) -
         "Referer": "https://www.douyin.com/",
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg_bin = ffmpeg or (get_ffmpeg() if require_audio else "")
 
     last_error = "未提供有效的可下载视频 URL"
     for url in urls:
-        if not url or url.startswith("blob:"):
+        if not url or url.startswith("blob:") or "uuu_265" in url.lower():
             continue
         try:
             with requests.get(url, headers=headers, stream=True, timeout=timeout) as resp:
@@ -63,6 +79,10 @@ def download_video(urls: Iterable[str], output_path: Path, timeout: int = 120) -
                 if total_bytes < MIN_VALID_VIDEO_BYTES:
                     tmp_path.unlink(missing_ok=True)
                     last_error = f"下载文件过小 ({total_bytes} bytes)，疑似无效流"
+                    continue
+                if require_audio and ffmpeg_bin and not has_audio_stream(tmp_path, ffmpeg_bin):
+                    tmp_path.unlink(missing_ok=True)
+                    last_error = f"下载的流不包含音轨（可能是无声视频轨或探测流）: {url[:90]}"
                     continue
                 tmp_path.replace(output_path)
                 return url
@@ -96,9 +116,9 @@ def extract_wav(video_path: Path, wav_path: Path, ffmpeg: str) -> Path:
 
 
 def get_duration(audio_path: Path, ffmpeg: str) -> float:
-    """Return audio duration in seconds (float)."""
-    cmd = [ffmpeg, "-i", str(audio_path), "-f", "null", "-"]
-    res = subprocess.run(cmd, capture_output=True, timeout=30, check=False)
+    """Return audio duration in seconds (float) via fast container header probe."""
+    cmd = [ffmpeg, "-hide_banner", "-i", str(audio_path)]
+    res = subprocess.run(cmd, capture_output=True, timeout=15, check=False)
     stderr = res.stderr.decode(errors="replace")
     match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
     if match:

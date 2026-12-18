@@ -86,11 +86,12 @@ def extract_video_metadata(
 ) -> VideoMetadata:
     """Invoke node_extractor/extract.js and return structured VideoMetadata."""
     script = config.project_root / "node_extractor" / "extract.js"
+    target_fetch_url = parsed.canonical_url if (parsed.video_id and not parsed.is_short_link) else parsed.url
     cmd = [
         "node",
         str(script),
         "--url",
-        parsed.url,
+        target_fetch_url,
         "--cookies",
         str(config.cookies_file_path),
         "--timeout",

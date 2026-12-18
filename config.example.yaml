@@ -18,6 +18,8 @@ paths:
 transcription:
   # Default transcription engine: "siliconflow" (online API) or "whisper" (local fallback)
   default_engine: "siliconflow"
+  # Automatically fall back to local Whisper when SiliconFlow returns 401/402/403 (e.g. balance exhausted)
+  auto_fallback_to_whisper: true
   chunk_seconds: 30
   max_retries: 3
   retry_backoff_seconds: [3, 6, 12]
@@ -34,6 +36,6 @@ obsidian:
 
 extractor:
   page_timeout_ms: 60000
-  render_wait_ms: 8000
+  render_wait_ms: 25000
   # Default probe URL used only by `cookie check --probe` or `cookie refresh` when no URL is given
   cookie_refresh_url: "https://www.douyin.com/"

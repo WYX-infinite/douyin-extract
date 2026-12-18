@@ -8,7 +8,7 @@ from pathlib import Path
 from douyin_cli.cleaner import clean_sensevoice_text, sanitize_filename
 from douyin_cli.config import AppConfig
 from douyin_cli.extractor import VideoMetadata
-from douyin_cli.transcriber import transcribe_with_siliconflow
+from douyin_cli.transcriber import FatalTranscriptionAPIError, _call_siliconflow_chunk, transcribe_with_siliconflow
 
 
 class CleanerAndTranscriberTest(unittest.TestCase):
@@ -90,6 +90,29 @@ class CleanerAndTranscriberTest(unittest.TestCase):
             self.assertEqual(res2.successful_chunks, 3)
             self.assertEqual(res2.transcript, ["第0段内容。", "第1段补全。", "第2段内容。"])
             self.assertFalse((work_dir / "progress.json").exists())
+
+    def test_siliconflow_fails_fast_on_402(self) -> None:
+        from unittest.mock import patch
+
+        class Fake402:
+            status_code = 402
+            text = '{"message":"Insufficient balance"}'
+
+        call_count = 0
+
+        def fake_post(*_args, **_kwargs):
+            nonlocal call_count
+            call_count += 1
+            return Fake402()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            chunk = Path(tmp) / "c.wav"
+            chunk.write_bytes(b"0" * 100)
+            with patch("douyin_cli.transcriber.requests.post", side_effect=fake_post):
+                with self.assertRaises(FatalTranscriptionAPIError) as ctx:
+                    _call_siliconflow_chunk(chunk, "k", "https://example.com", "m", 3, [1, 2])
+            self.assertEqual(ctx.exception.status_code, 402)
+            self.assertEqual(call_count, 1)
 
 
 if __name__ == "__main__":

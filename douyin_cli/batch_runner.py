@@ -14,7 +14,13 @@ from .cookie_manager import inspect_cookies
 from .downloader import download_video, extract_wav, get_ffmpeg
 from .extractor import CookieAuthError, VideoMetadata, choose_download_candidates, extract_video_metadata
 from .obsidian_exporter import export_to_obsidian, find_existing_in_vault
-from .transcriber import TranscriptResult, TranscriptSegment, transcribe_with_siliconflow, transcribe_with_whisper
+from .transcriber import (
+    FatalTranscriptionAPIError,
+    TranscriptResult,
+    TranscriptSegment,
+    transcribe_with_siliconflow,
+    transcribe_with_whisper,
+)
 from .url_parser import ParsedDouyinInput
 
 
@@ -177,13 +183,21 @@ def process_single_video(
     if chosen_engine == "whisper":
         result = transcribe_with_whisper(wav_path, meta, config)
     else:
-        result = transcribe_with_siliconflow(
-            wav_path=wav_path,
-            metadata=meta,
-            work_dir=work_dir,
-            config=config,
-            chunk_sec=chunk_sec,
-        )
+        try:
+            result = transcribe_with_siliconflow(
+                wav_path=wav_path,
+                metadata=meta,
+                work_dir=work_dir,
+                config=config,
+                chunk_sec=chunk_sec,
+            )
+        except FatalTranscriptionAPIError as exc:
+            if config.transcription.auto_fallback_to_whisper and engine is None:
+                _log(f"[warn] {exc}")
+                _log("[fallback] 自动切换到本地 Whisper 进行转录...")
+                result = transcribe_with_whisper(wav_path, meta, config)
+            else:
+                raise
 
     transcript_json = save_local_artifacts(work_dir, result)
 

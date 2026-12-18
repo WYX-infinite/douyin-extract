@@ -68,6 +68,17 @@ class TranscriptResult:
         return [s.to_dict() for s in self.segments]
 
 
+FATAL_API_STATUS_CODES = {401, 402, 403}
+
+
+class FatalTranscriptionAPIError(RuntimeError):
+    """Raised on non-retryable API billing/auth errors (401/402/403)."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
 def _log(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
@@ -94,6 +105,12 @@ def _call_siliconflow_chunk(
             if resp.status_code == 200:
                 raw_text = str(resp.json().get("text", ""))
                 return True, raw_text, clean_sensevoice_text(raw_text)
+            if resp.status_code in FATAL_API_STATUS_CODES:
+                detail = (resp.text or "").strip()[:200]
+                raise FatalTranscriptionAPIError(
+                    resp.status_code,
+                    f"SiliconFlow API 返回不可重试错误 HTTP {resp.status_code}（请检查 Key 或账户余额）: {detail}",
+                )
             _log(f"    API 返回 {resp.status_code}（第 {attempt + 1}/{max_retries} 次）")
         except requests.RequestException as exc:
             _log(f"    请求异常: {exc}（第 {attempt + 1}/{max_retries} 次）")
@@ -275,7 +292,14 @@ def transcribe_with_whisper(
 
     _log(f"[transcribe] 加载本地 Whisper 模型 ({model_name})...")
     model = whisper.load_model(model_name, download_root=download_root)
-    raw = model.transcribe(str(audio_path), language="Chinese")
+    use_fp16 = False
+    try:
+        import torch
+
+        use_fp16 = bool(torch.cuda.is_available())
+    except Exception:
+        use_fp16 = False
+    raw = model.transcribe(str(audio_path), language="Chinese", fp16=use_fp16)
 
     segments: list[TranscriptSegment] = []
     ordered_lines: list[str] = []

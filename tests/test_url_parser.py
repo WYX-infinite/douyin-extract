@@ -70,6 +70,36 @@ class UrlParserTest(unittest.TestCase):
             items = parse_inputs_from_file(p)
             self.assertEqual([i.video_id for i in items], ["7660875303849583035", "7665892854485090634"])
 
+    def test_extractor_uses_canonical_video_url_for_modal_id(self) -> None:
+        from unittest.mock import patch
+        from douyin_cli.config import AppConfig
+        from douyin_cli.extractor import extract_video_metadata
+
+        raw = "https://www.douyin.com/user/self?from_tab_name=main&modal_id=7716110865052880147&showTab=favorite_collection"
+        parsed = parse_douyin_input(raw)
+        assert parsed is not None
+        captured_cmd = []
+
+        class FakeProc:
+            returncode = 0
+            stderr = ""
+            stdout = (
+                '{"video_id":"7716110865052880147","resolved_url":"https://www.douyin.com/video/7716110865052880147",'
+                '"title":"ok","auth_state":"ok","cdn_urls":["https://v.douyinvod.com/a.mp4"]}'
+            )
+
+        def fake_run(cmd, **_kwargs):
+            captured_cmd.extend(cmd)
+            return FakeProc()
+
+        with patch("douyin_cli.extractor.subprocess.run", side_effect=fake_run):
+            meta = extract_video_metadata(parsed, AppConfig())
+
+        url_idx = captured_cmd.index("--url")
+        self.assertEqual(captured_cmd[url_idx + 1], "https://www.douyin.com/video/7716110865052880147")
+        self.assertEqual(meta.original_url, raw)
+        self.assertEqual(meta.canonical_url, "https://www.douyin.com/video/7716110865052880147")
+
 
 if __name__ == "__main__":
     unittest.main()

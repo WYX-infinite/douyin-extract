@@ -31,6 +31,7 @@ class PathsConfig:
 @dataclass
 class TranscriptionConfig:
     default_engine: str = "siliconflow"
+    auto_fallback_to_whisper: bool = True
     chunk_seconds: int = 30
     max_retries: int = 3
     retry_backoff_seconds: list[int] = field(default_factory=lambda: [3, 6, 12])
@@ -49,7 +50,7 @@ class ObsidianConfig:
 @dataclass
 class ExtractorConfig:
     page_timeout_ms: int = 60000
-    render_wait_ms: int = 8000
+    render_wait_ms: int = 25000
     cookie_refresh_url: str = "https://www.douyin.com/"
 
 
