@@ -299,7 +299,10 @@ def transcribe_with_whisper(
         use_fp16 = bool(torch.cuda.is_available())
     except Exception:
         use_fp16 = False
-    raw = model.transcribe(str(audio_path), language="Chinese", fp16=use_fp16)
+    transcribe_kwargs: dict[str, Any] = {"language": "Chinese", "fp16": use_fp16}
+    if config.transcription.whisper_initial_prompt:
+        transcribe_kwargs["initial_prompt"] = config.transcription.whisper_initial_prompt
+    raw = model.transcribe(str(audio_path), **transcribe_kwargs)
 
     segments: list[TranscriptSegment] = []
     ordered_lines: list[str] = []

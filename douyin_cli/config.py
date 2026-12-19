@@ -39,6 +39,7 @@ class TranscriptionConfig:
     siliconflow_model: str = "FunAudioLLM/SenseVoiceSmall"
     whisper_model: str = "medium"
     whisper_download_root: str = ""
+    whisper_initial_prompt: str = "以下是普通话的句子。"
 
 
 @dataclass

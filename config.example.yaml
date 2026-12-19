@@ -27,6 +27,7 @@ transcription:
   siliconflow_model: "FunAudioLLM/SenseVoiceSmall"
   whisper_model: "medium"
   whisper_download_root: ""
+  whisper_initial_prompt: "以下是普通话的句子。"
 
 obsidian:
   # Automatically append to wiki/INDEX.md ("待整理") and log.md after exporting clipping

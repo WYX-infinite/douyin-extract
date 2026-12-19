@@ -114,6 +114,41 @@ class CleanerAndTranscriberTest(unittest.TestCase):
             self.assertEqual(ctx.exception.status_code, 402)
             self.assertEqual(call_count, 1)
 
+    def test_whisper_passes_simplified_chinese_initial_prompt(self) -> None:
+        import sys
+        import types
+        from unittest.mock import patch
+        from douyin_cli.transcriber import transcribe_with_whisper
+
+        captured: dict = {}
+
+        class FakeModel:
+            def transcribe(self, _path, **kwargs):
+                captured.update(kwargs)
+                return {"segments": [{"start": 0.0, "end": 2.5, "text": "你好，这是简体测试。"}]}
+
+        fake_whisper = types.SimpleNamespace(load_model=lambda *_a, **_kw: FakeModel())
+        meta = VideoMetadata(
+            video_id="7615164661280951552",
+            original_url="https://www.douyin.com/video/7615164661280951552",
+            resolved_url="https://www.douyin.com/video/7615164661280951552",
+            canonical_url="https://www.douyin.com/video/7615164661280951552",
+            title="简体测试",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "a.wav"
+            wav.write_bytes(b"0" * 100)
+            with (
+                patch.dict(sys.modules, {"whisper": fake_whisper}),
+                patch("douyin_cli.transcriber.get_ffmpeg", return_value="ffmpeg"),
+                patch("douyin_cli.transcriber.get_duration", return_value=2.5),
+            ):
+                res = transcribe_with_whisper(wav, meta, AppConfig(project_root=Path(tmp)))
+
+        self.assertEqual(captured.get("language"), "Chinese")
+        self.assertEqual(captured.get("initial_prompt"), "以下是普通话的句子。")
+        self.assertEqual(res.transcript, ["你好，这是简体测试。"])
+
 
 if __name__ == "__main__":
     unittest.main()
