@@ -115,6 +115,8 @@ def extract_video_metadata(
         target_fetch_url,
         "--cookies",
         str(config.cookies_file_path),
+        "--profile-dir",
+        str(config.browser_profile_path),
         "--timeout",
         str(config.extractor.page_timeout_ms),
         "--wait",

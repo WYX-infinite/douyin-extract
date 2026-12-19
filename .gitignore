@@ -1,5 +1,6 @@
 # Secrets & local runtime state (NEVER commit)
 cookies.txt
+browser_profile/
 .env
 .env.*
 !.env.example

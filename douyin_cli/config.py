@@ -25,6 +25,7 @@ class PathsConfig:
     log_file: str = "log.md"
     work_dir: str = "tmp"
     cookies_file: str = "cookies.txt"
+    browser_profile_dir: str = "browser_profile"
     chromium_executable: str = ""
 
 
@@ -76,6 +77,10 @@ class AppConfig:
     @property
     def cookies_file_path(self) -> Path:
         return self.resolve_path(self.paths.cookies_file)
+
+    @property
+    def browser_profile_path(self) -> Path:
+        return self.resolve_path(self.paths.browser_profile_dir)
 
     @property
     def obsidian_vault_path(self) -> Path | None:

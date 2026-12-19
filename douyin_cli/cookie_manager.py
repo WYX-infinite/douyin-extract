@@ -178,6 +178,8 @@ def refresh_cookies(
         url or config.extractor.cookie_refresh_url,
         "--cookies",
         str(config.cookies_file_path),
+        "--profile-dir",
+        str(config.browser_profile_path),
         "--timeout",
         str(config.extractor.page_timeout_ms),
     ]

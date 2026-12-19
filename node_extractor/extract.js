@@ -155,38 +155,50 @@ async function main() {
   const maxWaitMs = Math.max(parseInt(args.wait, 10) || 18000, 12000);
   const probeOnly = Boolean(args['probe-only']);
   const cookiesPath = args.cookies || '';
+  const profileDir = args['profile-dir'] || '';
   const chromeExe = findChromiumExecutable(args.chrome || '', chromium);
 
-  const launchOptions = {
-    headless: !args.headed,
-    args: ['--disable-blink-features=AutomationControlled'],
+  const commonContextOpts = {
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    viewport: { width: 1280, height: 800 },
+    locale: 'zh-CN',
   };
-  if (chromeExe) {
-    launchOptions.executablePath = chromeExe;
+
+  let browser = null;
+  let context = null;
+  if (profileDir) {
+    fs.mkdirSync(profileDir, { recursive: true });
+    const persistentOpts = {
+      headless: !args.headed,
+      ...commonContextOpts,
+    };
+    if (chromeExe) persistentOpts.executablePath = chromeExe;
+    context = await chromium.launchPersistentContext(profileDir, persistentOpts);
+  } else {
+    const launchOptions = { headless: !args.headed };
+    if (chromeExe) launchOptions.executablePath = chromeExe;
+    browser = await chromium.launch(launchOptions);
+    context = await browser.newContext(commonContextOpts);
   }
 
-  const browser = await chromium.launch(launchOptions);
   try {
-    const context = await browser.newContext({
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      viewport: { width: 1280, height: 800 },
-      locale: 'zh-CN',
-    });
-
     if (cookiesPath) {
       try {
-        const parsed = parseNetscapeCookies(cookiesPath);
-        if (parsed.length > 0) {
-          await context.addCookies(parsed);
-          log(`[cookies] loaded ${parsed.length} cookies from ${cookiesPath}`);
+        const existingProfileCookies = await context.cookies('https://www.douyin.com');
+        if (existingProfileCookies.length === 0) {
+          const parsed = parseNetscapeCookies(cookiesPath);
+          if (parsed.length > 0) {
+            await context.addCookies(parsed);
+            log(`[cookies] seeded ${parsed.length} cookies from ${cookiesPath}`);
+          }
         }
       } catch (err) {
         log(`[warn] failed to load cookies: ${err.message}`);
       }
     }
 
-    const page = await context.newPage();
+    const page = context.pages()[0] || (await context.newPage());
     const cdnUrlSet = new Set();
     let apiDetail = null;
 
@@ -310,7 +322,11 @@ async function main() {
       process.exitCode = 3;
     }
   } finally {
-    await browser.close();
+    if (browser) {
+      await browser.close();
+    } else if (context) {
+      await context.close();
+    }
   }
 }
 

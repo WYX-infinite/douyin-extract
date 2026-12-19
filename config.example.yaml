@@ -12,6 +12,7 @@ paths:
   # Local working cache & cookie file (relative paths resolve against project root)
   work_dir: "tmp"
   cookies_file: "cookies.txt"
+  browser_profile_dir: "browser_profile"
   # Optional explicit Chromium executable path; leave empty to auto-detect Playwright Chromium
   chromium_executable: ""
 
