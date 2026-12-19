@@ -100,6 +100,28 @@ class UrlParserTest(unittest.TestCase):
         self.assertEqual(meta.original_url, raw)
         self.assertEqual(meta.canonical_url, "https://www.douyin.com/video/7716110865052880147")
 
+    def test_choose_download_candidates_prefers_lowest_bitrate_muxed_mp4(self) -> None:
+        from douyin_cli.extractor import VideoMetadata, choose_download_candidates
+
+        meta = VideoMetadata(
+            video_id="1",
+            original_url="u",
+            resolved_url="u",
+            canonical_url="u",
+            title="t",
+            cdn_urls=[
+                "https://v26-web.douyinvod.com/a/media-video-hvc1/?mime_type=video_mp4&br=100",
+                "https://v26-web.douyinvod.com/b/?mime_type=video_mp4&br=765",
+                "https://sf6-cdn-tos.douyinstatic.com/obj/ies-music/1.mp3",
+                "https://v26-web.douyinvod.com/c/?mime_type=video_mp4&br=168",
+            ],
+        )
+        ordered = choose_download_candidates(meta)
+        self.assertIn("br=168", ordered[0])
+        self.assertIn("br=765", ordered[1])
+        self.assertTrue(ordered[2].endswith(".mp3"))
+        self.assertIn("media-video-hvc1", ordered[3])
+
 
 if __name__ == "__main__":
     unittest.main()

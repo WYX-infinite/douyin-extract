@@ -66,16 +66,37 @@ class VideoMetadata:
         )
 
 
+import re
+
+
+def _candidate_sort_key(url: str) -> tuple[int, int]:
+    """Prefer muxed low-bitrate MP4s (same audio, much smaller download) over 1080p or video-only DASH."""
+    low = url.lower()
+    # Deprioritize video-only DASH tracks and standalone music (which may be BGM-only on some videos)
+    if "media-video-" in low or "/play/dash/" in low:
+        tier = 3
+    elif low.endswith(".mp3") or "/ies-music/" in low:
+        tier = 2
+    elif "douyinvod.com" in low and "mime_type=video_mp4" in low:
+        tier = 0
+    else:
+        tier = 1
+    m = re.search(r"[?&]br=(\d+)", low)
+    bitrate = int(m.group(1)) if m else 999999
+    return (tier, bitrate)
+
+
 def choose_download_candidates(meta: VideoMetadata) -> list[str]:
-    """Return ordered list of downloadable non-blob video URLs (CDN URLs preferred)."""
+    """Return ordered list of downloadable non-blob media URLs, preferring small muxed MP4s."""
     candidates: list[str] = []
     seen: set[str] = set()
     for url in list(meta.cdn_urls) + ([meta.video_src] if meta.video_src else []):
         u = (url or "").strip()
-        if not u or u.startswith("blob:") or u in seen:
+        if not u or u.startswith("blob:") or "uuu_265" in u.lower() or u in seen:
             continue
         seen.add(u)
         candidates.append(u)
+    candidates.sort(key=_candidate_sort_key)
     return candidates
 
 

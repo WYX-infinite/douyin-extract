@@ -43,7 +43,7 @@ def has_audio_stream(media_path: Path, ffmpeg: str) -> bool:
 def download_video(
     urls: Iterable[str],
     output_path: Path,
-    timeout: int = 120,
+    timeout: tuple[int, int] | int = (10, 25),
     require_audio: bool = True,
     ffmpeg: str | None = None,
 ) -> str:
@@ -59,9 +59,10 @@ def download_video(
     ffmpeg_bin = ffmpeg or (get_ffmpeg() if require_audio else "")
 
     last_error = "未提供有效的可下载视频 URL"
-    for url in urls:
+    for idx, url in enumerate(urls, start=1):
         if not url or url.startswith("blob:") or "uuu_265" in url.lower():
             continue
+        tmp_path = output_path.with_suffix(output_path.suffix + ".part")
         try:
             with requests.get(url, headers=headers, stream=True, timeout=timeout) as resp:
                 resp.raise_for_status()
@@ -69,10 +70,9 @@ def download_video(
                 if "text/html" in ctype:
                     last_error = f"URL 返回了 HTML 页面而非视频 ({url[:80]})"
                     continue
-                tmp_path = output_path.with_suffix(output_path.suffix + ".part")
                 total_bytes = 0
                 with tmp_path.open("wb") as fh:
-                    for chunk in resp.iter_content(chunk_size=16384):
+                    for chunk in resp.iter_content(chunk_size=65536):
                         if chunk:
                             fh.write(chunk)
                             total_bytes += len(chunk)
@@ -87,7 +87,8 @@ def download_video(
                 tmp_path.replace(output_path)
                 return url
         except requests.RequestException as exc:
-            last_error = str(exc)
+            tmp_path.unlink(missing_ok=True)
+            last_error = f"候选 #{idx} 失败: {exc}"
 
     raise RuntimeError(f"视频下载失败: {last_error}")
 
