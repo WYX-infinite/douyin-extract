@@ -13,7 +13,7 @@ from douyin_cli.transcriber import FatalTranscriptionAPIError, _call_siliconflow
 
 class CleanerAndTranscriberTest(unittest.TestCase):
     def test_clean_sensevoice_tags_and_punct(self) -> None:
-        raw = "<|zh|><|NEUTRAL|><|Speech|>你好世界！  <|Laughter|> 。 第二句？..."
+        raw = "<|zh|><|NEUTRAL|><|Speech|>🎼你好世界！  <|Laughter|> 。 第二句？...😡"
         lines = clean_sensevoice_text(raw)
         self.assertEqual(lines, ["你好世界！", "第二句？"])
 

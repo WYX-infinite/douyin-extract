@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 SENSEVOICE_TAG_RE = re.compile(r"<\|[^|>]+?\|>")
+SENSEVOICE_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]+")
 ISOLATED_PUNCT_RE = re.compile(r"^[\s\.,!?;:，。！？；：、…—\-~·`'\"()（）\[\]【】]+$")
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？.!?\n])")
 FORBIDDEN_FILENAME_RE = re.compile(r'[\\/:*?"<>|\r\n\t]+')
@@ -13,10 +14,11 @@ MULTI_SPACE_RE = re.compile(r"\s+")
 
 
 def clean_sensevoice_text(raw_text: str) -> list[str]:
-    """Strip SenseVoice control/emotion tags, split into sentences, drop isolated punctuation."""
+    """Strip SenseVoice control/emotion tags and emoji markers, split into sentences, drop isolated punctuation."""
     if not raw_text:
         return []
     text = SENSEVOICE_TAG_RE.sub("", raw_text)
+    text = SENSEVOICE_EMOJI_RE.sub("", text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     raw_sentences = SENTENCE_SPLIT_RE.split(text)
 
