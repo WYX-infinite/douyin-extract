@@ -39,5 +39,8 @@ obsidian:
 extractor:
   page_timeout_ms: 60000
   render_wait_ms: 25000
+  # Open a visible browser window so if Douyin prompts for verification, you can complete it in-place
+  default_headed: false
+  auth_wait_ms: 120000
   # Default probe URL used only by `cookie check --probe` or `cookie refresh` when no URL is given
   cookie_refresh_url: "https://www.douyin.com/"

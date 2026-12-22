@@ -180,6 +180,7 @@ def _cmd_run(args: argparse.Namespace, cfg: AppConfig) -> int:
 
     export_obsidian = not args.no_obsidian
     sync_vault = False if args.no_vault_sync else None
+    headed_override = True if args.headed else (False if args.headless else None)
 
     if len(parsed_items) == 1:
         try:
@@ -192,6 +193,7 @@ def _cmd_run(args: argparse.Namespace, cfg: AppConfig) -> int:
                 force=args.force,
                 skip_download=args.skip_download,
                 chunk_sec=args.chunk_sec,
+                headed=headed_override,
             )
         except CookieAuthError as exc:
             res = ItemRunResult(
@@ -226,6 +228,7 @@ def _cmd_run(args: argparse.Namespace, cfg: AppConfig) -> int:
         force=args.force,
         chunk_sec=args.chunk_sec,
         delay_seconds=args.delay,
+        headed=headed_override,
     )
     if args.json:
         _print_json([r.to_dict() for r in results])
@@ -247,6 +250,7 @@ def _cmd_batch(args: argparse.Namespace, cfg: AppConfig) -> int:
         print(f"错误: {source_path} 中未解析出任何有效抖音链接。", file=sys.stderr)
         return 2
 
+    headed_override = True if args.headed else (False if args.headless else None)
     results = run_batch(
         items=items,
         config=cfg,
@@ -257,6 +261,7 @@ def _cmd_batch(args: argparse.Namespace, cfg: AppConfig) -> int:
         chunk_sec=args.chunk_sec,
         delay_seconds=args.delay,
         failed_out_path=Path(args.failed_out) if args.failed_out else None,
+        headed=headed_override,
     )
     if args.json:
         _print_json([r.to_dict() for r in results])
@@ -331,6 +336,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--no-vault-sync", action="store_true", help="写入 Clippings 但不更新 INDEX.md 和 log.md")
     p_run.add_argument("--force", action="store_true", help="强制覆盖知识库中已存在的同一视频")
     p_run.add_argument("--skip-download", action="store_true", help="复用本地 tmp 中已下载的视频")
+    p_run.add_argument("--headed", action="store_true", help="弹出可见浏览器，遇验证时原地等待手动完成后自动继续")
+    p_run.add_argument("--headless", action="store_true", help="强制使用无头模式（覆盖 config.yaml 中的 default_headed）")
     p_run.add_argument("--delay", type=float, default=2.0, help="多条链接之间的间隔秒数")
     p_run.add_argument("--json", action="store_true", help="输出 JSON 格式")
 
@@ -342,6 +349,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bat.add_argument("--no-obsidian", action="store_true", help="仅本地转录，不写入 Obsidian 知识库")
     p_bat.add_argument("--no-vault-sync", action="store_true", help="不更新 INDEX.md 和 log.md")
     p_bat.add_argument("--force", action="store_true", help="强制覆盖已存在的记录")
+    p_bat.add_argument("--headed", action="store_true", help="弹出可见浏览器，遇验证时原地等待手动完成后自动继续")
+    p_bat.add_argument("--headless", action="store_true", help="强制使用无头模式")
     p_bat.add_argument("--delay", type=float, default=2.0, help="每条之间的间隔秒数")
     p_bat.add_argument("--failed-out", default="", help="失败链接导出路径（默认 failed_urls.txt）")
     p_bat.add_argument("--json", action="store_true", help="输出 JSON 格式")

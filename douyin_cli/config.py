@@ -53,6 +53,8 @@ class ObsidianConfig:
 class ExtractorConfig:
     page_timeout_ms: int = 60000
     render_wait_ms: int = 25000
+    default_headed: bool = False
+    auth_wait_ms: int = 120000
     cookie_refresh_url: str = "https://www.douyin.com/"
 
 

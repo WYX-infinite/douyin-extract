@@ -113,6 +113,7 @@ def process_single_video(
     force: bool = False,
     skip_download: bool = False,
     chunk_sec: int | None = None,
+    headed: bool | None = None,
 ) -> ItemRunResult:
     """Run full pipeline for a single Douyin link: precheck -> extract -> download -> transcribe -> export."""
     vault_root = config.obsidian_vault_path
@@ -135,7 +136,7 @@ def process_single_video(
 
     probe_dir = config.work_dir_path / (parsed.video_id or "pending")
     probe_dir.mkdir(parents=True, exist_ok=True)
-    meta = extract_video_metadata(parsed, config, out_json=probe_dir / "video_info.json")
+    meta = extract_video_metadata(parsed, config, out_json=probe_dir / "video_info.json", headed=headed)
     vid = meta.video_id or parsed.video_id or "unknown"
 
     work_dir = config.work_dir_path / vid
@@ -241,6 +242,7 @@ def run_batch(
     delay_seconds: float = 2.0,
     failed_out_path: Path | None = None,
     processor=None,
+    headed: bool | None = None,
 ) -> list[ItemRunResult]:
     """Process a batch of Douyin inputs with error isolation, auth-gate early stop, and failed URL export."""
     fn = processor or process_single_video
@@ -250,15 +252,18 @@ def run_batch(
     for idx, item in enumerate(items):
         _log(f"\n=== [{idx + 1}/{len(items)}] {item.url} ===")
         try:
-            res = fn(
-                parsed=item,
-                config=config,
-                engine=engine,
-                export_obsidian=export_obsidian,
-                sync_vault=sync_vault,
-                force=force,
-                chunk_sec=chunk_sec,
-            )
+            call_kwargs: dict[str, Any] = {
+                "parsed": item,
+                "config": config,
+                "engine": engine,
+                "export_obsidian": export_obsidian,
+                "sync_vault": sync_vault,
+                "force": force,
+                "chunk_sec": chunk_sec,
+            }
+            if headed is not None:
+                call_kwargs["headed"] = headed
+            res = fn(**call_kwargs)
             results.append(res)
             if res.status in ("failed", "partial", "auth_required"):
                 failed_urls.append(item.url)

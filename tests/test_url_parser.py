@@ -122,6 +122,33 @@ class UrlParserTest(unittest.TestCase):
         self.assertTrue(ordered[2].endswith(".mp3"))
         self.assertIn("media-video-hvc1", ordered[3])
 
+    def test_extractor_passes_headed_and_auth_wait_flags(self) -> None:
+        from unittest.mock import patch
+        from douyin_cli.config import AppConfig
+        from douyin_cli.extractor import extract_video_metadata
+
+        parsed = parse_douyin_input("https://www.douyin.com/video/7659992168413486207")
+        assert parsed is not None
+        captured_cmd = []
+
+        class FakeProc:
+            returncode = 0
+            stderr = ""
+            stdout = (
+                '{"video_id":"7659992168413486207","resolved_url":"https://www.douyin.com/video/7659992168413486207",'
+                '"title":"ok","auth_state":"ok","cdn_urls":["https://v.douyinvod.com/a.mp4"]}'
+            )
+
+        def fake_run(cmd, **_kwargs):
+            captured_cmd.extend(cmd)
+            return FakeProc()
+
+        with patch("douyin_cli.extractor.subprocess.run", side_effect=fake_run):
+            extract_video_metadata(parsed, AppConfig(), headed=True)
+
+        self.assertIn("--headed", captured_cmd)
+        self.assertIn("--auth-wait", captured_cmd)
+
 
 if __name__ == "__main__":
     unittest.main()

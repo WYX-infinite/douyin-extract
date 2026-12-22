@@ -19,6 +19,7 @@ const {
   parseCliArgs,
   findChromiumExecutable,
   parseNetscapeCookies,
+  writeNetscapeCookies,
   extractVideoIdFromUrl,
   detectPageAuthState,
 } = require('./common');
@@ -153,6 +154,8 @@ async function main() {
 
   const timeoutMs = parseInt(args.timeout, 10) || 60000;
   const maxWaitMs = Math.max(parseInt(args.wait, 10) || 18000, 12000);
+  const authWaitMs = Math.max(parseInt(args['auth-wait'], 10) || 120000, 30000);
+  const headed = Boolean(args.headed);
   const probeOnly = Boolean(args['probe-only']);
   const cookiesPath = args.cookies || '';
   const profileDir = args['profile-dir'] || '';
@@ -161,7 +164,7 @@ async function main() {
   const commonContextOpts = {
     userAgent:
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    viewport: { width: 1280, height: 800 },
+    viewport: headed ? { width: 1100, height: 760 } : { width: 1280, height: 800 },
     locale: 'zh-CN',
   };
 
@@ -170,13 +173,15 @@ async function main() {
   if (profileDir) {
     fs.mkdirSync(profileDir, { recursive: true });
     const persistentOpts = {
-      headless: !args.headed,
+      headless: !headed,
       ...commonContextOpts,
     };
+    if (headed) persistentOpts.args = ['--window-size=1100,760'];
     if (chromeExe) persistentOpts.executablePath = chromeExe;
     context = await chromium.launchPersistentContext(profileDir, persistentOpts);
   } else {
-    const launchOptions = { headless: !args.headed };
+    const launchOptions = { headless: !headed };
+    if (headed) launchOptions.args = ['--window-size=1100,760'];
     if (chromeExe) launchOptions.executablePath = chromeExe;
     browser = await chromium.launch(launchOptions);
     context = await browser.newContext(commonContextOpts);
@@ -238,18 +243,34 @@ async function main() {
       .goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs })
       .catch((err) => log(`[warn] goto: ${err.message}`));
 
-    // Poll dynamically until aweme/detail + media URLs are ready, or timeout expires
-    const waitLimit = probeOnly ? 5000 : maxWaitMs;
+    // Poll dynamically until aweme/detail + media URLs are ready, or timeout expires.
+    // In headed mode, if Douyin displays a verification gate, stay open and let the user
+    // complete it manually in-place, then continue automatically once the video loads.
+    let waitLimit = probeOnly ? 5000 : maxWaitMs;
     const startedAt = Date.now();
     let scrolled = false;
+    let notifiedAuthWait = false;
     while (Date.now() - startedAt < waitLimit) {
       await page.waitForTimeout(1000);
       const elapsed = Date.now() - startedAt;
 
       if (apiDetail && apiDetail.play_urls.length > 0) {
-        // Wait one extra second for any direct CDN responses to finish arriving
         await page.waitForTimeout(1000);
         break;
+      }
+
+      const curTitle = (await page.title().catch(() => '')) || '';
+      const onVerifyPage = /验证码|安全验证|captcha/i.test(curTitle);
+      if (onVerifyPage) {
+        if (!headed || probeOnly) {
+          break;
+        }
+        if (!notifiedAuthWait) {
+          notifiedAuthWait = true;
+          waitLimit = Math.max(waitLimit, elapsed + authWaitMs);
+          log('[action] 抖音弹出安全验证，请在可见浏览器窗口中手动完成，完成后将自动继续...');
+        }
+        continue;
       }
 
       if (!probeOnly && !scrolled && elapsed >= 6000 && cdnUrlSet.size === 0) {
@@ -257,10 +278,15 @@ async function main() {
         log('[retry] scrolling once to trigger player hydration...');
         await page.mouse.wheel(0, 500).catch(() => {});
       }
+    }
 
-      const curTitle = (await page.title().catch(() => '')) || '';
-      if (/验证码|安全验证|captcha/i.test(curTitle)) {
-        break;
+    // In headed mode, persist updated cookies back to cookies.txt when extraction succeeds
+    if (headed && cookiesPath && (apiDetail || cdnUrlSet.size > 0)) {
+      try {
+        const latestCookies = await context.cookies();
+        writeNetscapeCookies(cookiesPath, latestCookies, 'Synced by douyin-extract (headed extract)');
+      } catch (err) {
+        log(`[warn] failed to sync cookies: ${err.message}`);
       }
     }
 

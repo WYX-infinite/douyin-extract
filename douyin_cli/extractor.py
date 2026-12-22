@@ -104,10 +104,12 @@ def extract_video_metadata(
     parsed: ParsedDouyinInput,
     config: AppConfig,
     out_json: Path | None = None,
+    headed: bool | None = None,
 ) -> VideoMetadata:
     """Invoke node_extractor/extract.js and return structured VideoMetadata."""
     script = config.project_root / "node_extractor" / "extract.js"
     target_fetch_url = parsed.canonical_url if (parsed.video_id and not parsed.is_short_link) else parsed.url
+    use_headed = config.extractor.default_headed if headed is None else headed
     cmd = [
         "node",
         str(script),
@@ -122,6 +124,8 @@ def extract_video_metadata(
         "--wait",
         str(config.extractor.render_wait_ms),
     ]
+    if use_headed:
+        cmd.extend(["--headed", "--auth-wait", str(config.extractor.auth_wait_ms)])
     if parsed.video_id:
         cmd.extend(["--video-id", parsed.video_id])
     if out_json:
@@ -131,14 +135,16 @@ def extract_video_metadata(
     if chrome:
         cmd.extend(["--chrome", str(chrome)])
 
+    extra_sec = int(config.extractor.auth_wait_ms / 1000) if use_headed else 0
     proc = subprocess.run(
         cmd,
         cwd=str(config.project_root),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=None if use_headed else subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=max(90, int(config.extractor.page_timeout_ms / 1000) + 45),
+        timeout=max(90, int(config.extractor.page_timeout_ms / 1000) + 45 + extra_sec),
     )
 
     payload: dict[str, Any] | None = None
